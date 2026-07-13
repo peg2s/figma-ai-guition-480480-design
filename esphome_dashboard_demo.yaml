@@ -1,0 +1,396 @@
+substitutions:
+  display_name: smart_home_display
+  display_friendly_name: Smart Home Display
+
+  # Entities
+  light_entity: "light.living_room"
+  light_widget_name: "living_room_light"
+  
+  accent_strip_entity: "light.accent_strip"
+  accent_strip_widget: "accent_strip"
+  
+  accent_pendant_entity: "light.accent_pendant"
+  accent_pendant_widget: "accent_pendant"
+  
+  accent_desk_entity: "light.accent_desk"
+  accent_desk_widget: "accent_desk"
+  
+  accent_floor_entity: "light.accent_floor"
+  accent_floor_widget: "accent_floor"
+  
+  climate_entity: "climate.living_room_ac"
+  climate_widget: "living_room_climate"
+
+esphome:
+  name: ${display_name}
+  friendly_name: ${display_friendly_name}
+  includes:
+    - <sstream>
+    - <algorithm>
+  platformio_options:
+    board_build.flash_mode: dio
+    build_flags:
+      - "-DLV_USE_BIDI=1"
+  on_boot:
+    - priority: 400
+      then:
+        - lvgl.resume:
+
+esp32:
+  board: esp32-s3-devkitc-1
+  variant: esp32s3
+  flash_size: 16MB
+  cpu_frequency: 240MHz
+  framework:
+    type: esp-idf
+    sdkconfig_options:
+      CONFIG_SPIRAM_FETCH_INSTRUCTIONS: y
+      CONFIG_SPIRAM_RODATA: y
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+logger:
+  level: INFO
+
+api:
+  encryption:
+    key: "your-encryption-key-here"
+
+ota:
+  - platform: esphome
+    password: "your-ota-password-here"
+
+wifi:
+  networks:
+    - ssid: !secret wifi_ssid
+      password: !secret wifi_password
+
+spi:
+  - id: lcd_spi
+    clk_pin: GPIO48
+    mosi_pin: GPIO47
+
+i2c:
+  - id: bus_a
+    sda: GPIO19
+    scl:
+      number: GPIO45
+      ignore_strapping_warning: true
+    frequency: 100kHz
+
+output:
+  - platform: ledc
+    pin: GPIO38
+    id: backlight_output
+    frequency: 100Hz
+
+light:
+  - platform: monochromatic
+    output: backlight_output
+    name: Backlight
+    id: display_backlight
+    restore_mode: ALWAYS_ON
+    on_turn_on:
+      - if:
+          condition: lvgl.is_paused
+          then:
+            - logger.log: "LVGL resuming"
+            - lvgl.resume:
+            - lvgl.widget.redraw:
+            - lambda: "id(lvgl_component).loop();"
+
+touchscreen:
+  platform: gt911
+  id: touchscreen_id
+  transform:
+    mirror_x: false
+    mirror_y: false
+  display: ${display_name}
+  on_release:
+    - if:
+        condition: lvgl.is_paused
+        then:
+          - logger.log: "LVGL resuming"
+          - lvgl.resume:
+          - lvgl.widget.redraw:
+          - light.turn_on: display_backlight
+
+color:
+  - id: bg_dark
+    hex: "05060b"
+  - id: bg_card
+    hex: "0a0c14"
+  - id: border_card
+    hex: "ffffff14"
+  - id: text_primary
+    hex: "e2e8f0"
+  - id: text_secondary
+    hex: "94a3b8"
+  - id: text_muted
+    hex: "64748b"
+  - id: accent_light
+    hex: "fbbf24"
+  - id: accent_accent
+    hex: "a78bfa"
+  - id: accent_ac
+    hex: "60a5fa"
+
+font:
+  - file: "gfonts://Inter"
+    id: inter_regular
+    size: 12
+  - file: "gfonts://Inter"
+    id: inter_medium
+    size: 12
+    weight: 500
+  - file: "gfonts://Inter"
+    id: inter_semibold
+    size: 16
+    weight: 600
+  - file: "gfonts://JetBrains Mono"
+    id: jetbrains_mono
+    size: 12
+
+lvgl:
+  id: lvgl_component
+  color_depth: 16
+  byte_order: big_endian
+  displays:
+    - smart_home_display
+  touchscreens:
+    touchscreen_id: touchscreen_id
+  page_wrap: false
+  pages:
+    - id: main_page
+      bg_color: bg_dark
+      widgets:
+        - obj:
+            id: header_obj
+            x: 10
+            y: 10
+            width: 460
+            height: 50
+            bg_opa: transparent
+            border_width: 0
+            layout: "2x2"
+            widgets:
+              - label:
+                  text: "SMART HOME"
+                  text_color: text_muted
+                  align: TOP_LEFT
+              - label:
+                  text: "Гостиная"
+                  font: inter_semibold
+                  text_color: text_primary
+                  align: BOTTOM_LEFT
+              - label:
+                  text: "14:32"
+                  font: jetbrains_mono
+                  text_color: text_primary
+                  align: TOP_RIGHT
+              - label:
+                  text: "Сб, 12 июл"
+                  text_color: text_muted
+                  align: BOTTOM_RIGHT
+        - obj:
+            id: card_light
+            y: 65
+            width: 450
+            height: 95
+            bg_color: bg_card
+            border_color: border_card
+            border_width: 1
+            radius: 12
+            pad_all: 12
+            widgets:
+              - obj:
+                  align: MID_LEFT
+                  width: 40
+                  height: 40
+                  bg_color: accent_light
+                  radius: 100
+              - label:
+                  text: "Свет"
+                  font: inter_medium
+                  text_color: text_primary
+                  x: 55
+                  align: MID_LEFT
+              - label:
+                  text: "Яркость 70% · 3500K"
+                  text_color: text_secondary
+                  x: 55
+                  align: TOP_LEFT
+              - obj:
+                  align: MID_RIGHT
+                  width: 60
+                  height: 30
+                  bg_color: accent_light
+                  radius: 15
+                  widgets:
+                    - obj:
+                        align: MID_RIGHT
+                        x: -3
+                        width: 24
+                        height: 24
+                        bg_color: 0xFFFFFF
+                        radius: 100
+        - obj:
+            id: card_accent_strip
+            y: 172
+            width: 450
+            height: 95
+            bg_color: bg_card
+            border_color: border_card
+            border_width: 1
+            radius: 12
+            pad_all: 12
+            widgets:
+              - obj:
+                  align: MID_LEFT
+                  width: 40
+                  height: 40
+                  bg_color: accent_accent
+                  radius: 100
+              - label:
+                  text: "Подсветка"
+                  font: inter_medium
+                  text_color: text_primary
+                  x: 55
+                  align: MID_LEFT
+              - label:
+                  text: "2 из 4 активно"
+                  text_color: text_secondary
+                  x: 55
+                  align: TOP_LEFT
+              - obj:
+                  align: MID_RIGHT
+                  width: 30
+                  height: 20
+                  widgets:
+                    - obj:
+                        align: MID_RIGHT
+                        x: -20
+                        width: 12
+                        height: 12
+                        bg_color: accent_accent
+                        radius: 100
+                    - obj:
+                        align: MID_RIGHT
+                        x: -35
+                        width: 12
+                        height: 12
+                        bg_color: accent_accent
+                        radius: 100
+        - obj:
+            id: card_climate
+            y: 279
+            width: 450
+            height: 95
+            bg_color: bg_card
+            border_color: border_card
+            border_width: 1
+            radius: 12
+            pad_all: 12
+            widgets:
+              - obj:
+                  align: MID_LEFT
+                  width: 40
+                  height: 40
+                  bg_color: accent_ac
+                  radius: 100
+              - label:
+                  text: "Кондиционер"
+                  font: inter_medium
+                  text_color: text_primary
+                  x: 55
+                  align: MID_LEFT
+              - label:
+                  text: "22°C · Вентилятор"
+                  text_color: text_secondary
+                  x: 55
+                  align: TOP_LEFT
+              - obj:
+                  align: MID_RIGHT
+                  width: 60
+                  height: 30
+                  bg_color: accent_ac
+                  radius: 15
+                  widgets:
+                    - obj:
+                        align: MID_RIGHT
+                        x: -3
+                        width: 24
+                        height: 24
+                        bg_color: 0xFFFFFF
+                        radius: 100
+        - obj:
+            y: 390
+            width: 450
+            height: 30
+            bg_opa: transparent
+            border_width: 0
+            widgets:
+              - label:
+                  text: "█ Свет"
+                  font: inter_regular
+                  text_color: accent_light
+                  align: BOTTOM_MID
+              - label:
+                  text: "█ Подсветка"
+                  font: inter_regular
+                  text_color: accent_accent
+                  align: BOTTOM_MID
+              - label:
+                  text: "█ Кондиционер"
+                  font: inter_regular
+                  text_color: accent_ac
+                  align: BOTTOM_MID
+
+display:
+  - platform: st7701s
+    id: ${display_name}
+    update_interval: 30s
+    auto_clear_enabled: false
+    data_rate: 2MHz
+    spi_mode: MODE3
+    color_order: RGB
+    invert_colors: false
+    dimensions:
+      width: 480
+      height: 480
+    transform:
+      mirror_x: false
+      mirror_y: false
+    cs_pin: GPIO39
+    de_pin: GPIO18
+    hsync_pin: GPIO16
+    vsync_pin: GPIO17
+    pclk_pin: GPIO21
+    init_sequence: 
+      - 1
+      - [0xFF, 0x77, 0x01, 0x00, 0x00, 0x10]
+      - [0xCD, 0x00]
+    pclk_frequency: 12MHz
+    pclk_inverted: false
+    data_pins:
+      red:
+        - GPIO11
+        - GPIO12
+        - GPIO13
+        - GPIO14
+        - GPIO0
+      green:
+        - GPIO8
+        - GPIO20
+        - GPIO3
+        - GPIO46
+        - GPIO9
+        - GPIO10
+      blue:
+        - GPIO4
+        - GPIO5
+        - GPIO6
+        - GPIO7
+        - GPIO15
